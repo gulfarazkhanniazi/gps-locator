@@ -1,0 +1,98 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+:root {
+  --background: #f8fafc;
+  --foreground: #0f172a;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+html,
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+/* Custom Leaflet map styling */
+.leaflet-container {
+  font-family: var(--font-sans);
+  background: #e2e8f0;
+  z-index: 1;
+}
+
+.gps-pin-wrapper {
+  background: transparent;
+  border: none;
+}
+
+.gps-pin {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px 9999px 9999px 0;
+  transform: rotate(-45deg);
+  background: #0f766e;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.28);
+  transition: transform 0.18s ease, background-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.gps-pin-inner {
+  transform: rotate(45deg);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.gps-pin.is-selected {
+  background: #2563eb;
+  transform: rotate(-45deg) scale(1.18);
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.42);
+}
+
+.gps-pin-pulse {
+  position: absolute;
+  inset: -6px;
+  border-radius: 9999px;
+  border: 2px solid rgba(37, 99, 235, 0.55);
+  animation: gps-pulse 1.8s ease-out infinite;
+  pointer-events: none;
+}
+
+@keyframes gps-pulse {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+  border: 1px solid #e2e8f0;
+  padding: 0;
+}
+
+.leaflet-popup-content {
+  margin: 12px 14px;
+  line-height: 1.4;
+}
+
+.leaflet-popup-tip {
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.1);
+}
