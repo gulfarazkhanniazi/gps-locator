@@ -44,16 +44,11 @@ GPS coordinates are **only collected after the visitor explicitly clicks to allo
 
 ## Data Storage & Persistence
 
-PinShare supports two permanent JSON storage modes automatically:
+PinShare automatically selects the best available persistent storage:
 
-1. **Local / Writable Node Server (`data/records.json`)**
-   - When running locally (`npm run dev` / `npm start`) or on a server with a writable disk, all links and submissions are saved permanently in `data/records.json` (or `DATA_DIR` if set).
-2. **Vercel (`Vercel Blob` — `pinshare/records.json`)**
-   - Because Vercel's serverless filesystem (`/var/task`) is read-only, enable permanent JSON storage on Vercel by connecting a **Vercel Blob** store:
-     1. Open your project in the **Vercel Dashboard**.
-     2. Go to **Storage → Create Database → Blob** (Private or Public).
-     3. Connect it to your project (this automatically sets `BLOB_READ_WRITE_TOKEN`).
-     4. **Redeploy** the project.
-   - Once `BLOB_READ_WRITE_TOKEN` is set, every link, GPS coordinate, IP address, and device record is stored permanently in `pinshare/records.json` inside Vercel Blob and persists across all refreshes and deployments.
-
-If neither a writable disk nor `BLOB_READ_WRITE_TOKEN` is available, PinShare falls back to `/tmp/pinshare-data/records.json` and displays a warning banner on `/admin`.
+1. **MongoDB (`db_url` / `MONGODB_URI`)**
+   - When `db_url` (or `MONGODB_URI`, `MONGO_URL`, `DATABASE_URL`) is set in `.env` or Vercel Environment Variables, all links and submissions are saved permanently in MongoDB (`links` and `submissions` collections) and persist across all refreshes and deployments.
+2. **Vercel Blob (`BLOB_READ_WRITE_TOKEN`)**
+   - Stores `pinshare/records.json` permanently in Vercel Blob.
+3. **Local / Writable Node Server (`data/records.json`)**
+   - When no cloud storage env var is set and the disk is writable, all records are saved permanently in `data/records.json` (or `DATA_DIR` if set).

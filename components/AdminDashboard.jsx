@@ -478,7 +478,15 @@ export default function AdminDashboard({
                 Generate a Sharing Link
               </h2>
               <p className="text-xs text-slate-500">
-                {storageInfo?.mode === "vercel-blob" ? (
+                {storageInfo?.mode === "mongodb" ? (
+                  <>
+                    Each link is unique and saved permanently in{" "}
+                    <code className="font-mono text-slate-700">
+                      {storageInfo.file}
+                    </code>
+                    .
+                  </>
+                ) : storageInfo?.mode === "vercel-blob" ? (
                   <>
                     Each link is unique and saved permanently in{" "}
                     <code className="font-mono text-slate-700">
