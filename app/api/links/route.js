@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createLink, getDashboardData } from "@/lib/storage";
+import { createLink, deleteLinkById, getDashboardData } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +18,8 @@ function getOrigin(request) {
 
 export async function GET() {
   try {
-    const { links } = await getDashboardData();
-    return NextResponse.json({ links });
+    const { links, storage } = await getDashboardData();
+    return NextResponse.json({ links, storage });
   } catch (err) {
     return NextResponse.json(
       { error: err.message || "Failed to load links." },
@@ -60,6 +60,32 @@ export async function POST(request) {
   } catch (err) {
     return NextResponse.json(
       { error: err.message || "Failed to generate link." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request) {
+  const { searchParams } = new URL(request.url);
+  const id = searchParams.get("id");
+  const deleteSubmissions = searchParams.get("deleteSubmissions") === "true";
+
+  if (!id) {
+    return NextResponse.json(
+      { error: "Link id is required." },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const result = await deleteLinkById(id, { deleteSubmissions });
+    if (!result.deleted) {
+      return NextResponse.json({ error: "Link not found." }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true, ...result });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err.message || "Failed to delete link." },
       { status: 500 }
     );
   }

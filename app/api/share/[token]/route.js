@@ -12,6 +12,30 @@ function optionalFiniteNumber(value) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+function optionalString(value, maxLen = 120) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, maxLen) : null;
+}
+
+function extractClientIp(request) {
+  const candidates = [
+    request.headers.get("cf-connecting-ip"),
+    request.headers.get("x-vercel-forwarded-for"),
+    request.headers.get("x-forwarded-for"),
+    request.headers.get("x-real-ip"),
+  ];
+
+  for (const header of candidates) {
+    if (!header) continue;
+    const first = header.split(",")[0].trim();
+    if (first) {
+      return first.replace(/^::ffff:/i, "").slice(0, 100);
+    }
+  }
+  return null;
+}
+
 export async function GET(_request, context) {
   const { token } = await context.params;
 
@@ -64,7 +88,14 @@ export async function POST(request, context) {
     timestamp,
     platform,
     screen,
+    viewport,
+    timezone,
     language,
+    hardwareConcurrency,
+    deviceMemory,
+    maxTouchPoints,
+    pixelRatio,
+    connection,
     permissionGranted,
   } = body || {};
 
@@ -98,6 +129,11 @@ export async function POST(request, context) {
 
   const userAgent = request.headers.get("user-agent") || "";
   const parsedUa = parseUserAgent(userAgent);
+  const ipAddress = extractClientIp(request);
+  const acceptLanguage = optionalString(
+    request.headers.get("accept-language"),
+    120
+  );
 
   let clientTimestamp = null;
   if (typeof timestamp === "number" && Number.isFinite(timestamp)) {
@@ -122,15 +158,22 @@ export async function POST(request, context) {
       heading: optionalFiniteNumber(heading),
       speed: optionalFiniteNumber(speed),
       clientTimestamp,
+      ipAddress,
       device: parsedUa.device,
       browser: parsedUa.browser,
       os: parsedUa.os,
       userAgent: userAgent.slice(0, 500),
-      platform:
-        typeof platform === "string" ? platform.trim().slice(0, 80) : null,
-      screen: typeof screen === "string" ? screen.trim().slice(0, 40) : null,
-      language:
-        typeof language === "string" ? language.trim().slice(0, 40) : null,
+      platform: optionalString(platform, 80),
+      screen: optionalString(screen, 40),
+      viewport: optionalString(viewport, 40),
+      timezone: optionalString(timezone, 80),
+      language: optionalString(language, 40),
+      acceptLanguage,
+      hardwareConcurrency: optionalFiniteNumber(hardwareConcurrency),
+      deviceMemory: optionalFiniteNumber(deviceMemory),
+      maxTouchPoints: optionalFiniteNumber(maxTouchPoints),
+      pixelRatio: optionalFiniteNumber(pixelRatio),
+      connection: optionalString(connection, 40),
     });
 
     if (!submission) {
@@ -160,4 +203,3 @@ export async function POST(request, context) {
     );
   }
 }
-

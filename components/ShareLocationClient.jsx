@@ -77,6 +77,22 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
       setErrorInfo(null);
 
       const coords = position.coords;
+      const connectionInfo =
+        navigator.connection ||
+        navigator.mozConnection ||
+        navigator.webkitConnection ||
+        null;
+      const connectionSummary = connectionInfo
+        ? [connectionInfo.effectiveType, connectionInfo.type]
+          .filter(Boolean)
+          .join(" / ")
+        : "";
+      let timezone = "";
+      try {
+        timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+      } catch {
+        timezone = "";
+      }
 
       const payload = {
         permissionGranted: true,
@@ -102,7 +118,26 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
         timestamp: position.timestamp,
         platform: navigator.platform || "",
         language: navigator.language || "",
+        timezone,
         screen: `${window.screen.width}x${window.screen.height}`,
+        viewport: `${window.innerWidth}x${window.innerHeight}`,
+        pixelRatio:
+          typeof window.devicePixelRatio === "number"
+            ? window.devicePixelRatio
+            : null,
+        hardwareConcurrency:
+          typeof navigator.hardwareConcurrency === "number"
+            ? navigator.hardwareConcurrency
+            : null,
+        deviceMemory:
+          typeof navigator.deviceMemory === "number"
+            ? navigator.deviceMemory
+            : null,
+        maxTouchPoints:
+          typeof navigator.maxTouchPoints === "number"
+            ? navigator.maxTouchPoints
+            : null,
+        connection: connectionSummary,
       };
 
       try {
@@ -460,160 +495,6 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
               </div>
             )}
           </section>
-
-          {/* Location Request / Success */}
-          {status === "success" && savedResult ? (
-            <div className="text-center">
-
-              <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-                <CheckCircle2 className="h-8 w-8" />
-              </div>
-
-              <h1 className="text-xl font-bold text-slate-900">
-                Location shared
-              </h1>
-
-              <p className="mt-1.5 text-sm text-slate-500">
-                Thank you. Your GPS coordinates have been saved successfully.
-              </p>
-
-              {/* Captured Reading */}
-              <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left">
-
-                <div className="mb-3 flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                    Captured Reading
-                  </span>
-
-                  {quality && (
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${quality.tone === "emerald"
-                        ? "bg-emerald-100 text-emerald-800"
-                        : quality.tone === "blue"
-                          ? "bg-blue-100 text-blue-800"
-                          : "bg-amber-100 text-amber-800"
-                        }`}
-                    >
-                      {quality.label}
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-
-                  <div>
-                    <div className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
-                      Latitude
-                    </div>
-
-                    <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900">
-                      {formatCoordinate(savedResult.latitude, 6)}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
-                      Longitude
-                    </div>
-
-                    <div className="mt-0.5 font-mono text-sm font-semibold text-slate-900">
-                      {formatCoordinate(savedResult.longitude, 6)}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
-                      Accuracy
-                    </div>
-
-                    <div className="mt-0.5 text-sm font-semibold text-slate-900">
-                      {formatAccuracy(savedResult.accuracy)}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
-                      Saved At
-                    </div>
-
-                    <div
-                      suppressHydrationWarning
-                      className="mt-0.5 text-xs font-medium text-slate-700"
-                    >
-                      {formatDateTime(savedResult.submittedAt)}
-                    </div>
-                  </div>
-                </div>
-
-                <a
-                  href={`https://www.openstreetmap.org/?mlat=${savedResult.latitude}&mlon=${savedResult.longitude}#map=17/${savedResult.latitude}/${savedResult.longitude}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
-                >
-                  Verify pin on OpenStreetMap
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
-            </div>
-          ) : (
-            <div>
-              {/* Error */}
-              {errorInfo && (
-                <div
-                  role="alert"
-                  className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-left"
-                >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-
-                  <div>
-                    <div className="text-xs font-semibold text-red-800">
-                      {errorInfo.title}
-                    </div>
-
-                    <p className="mt-0.5 text-xs leading-relaxed text-red-700">
-                      {errorInfo.message}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* Share Location Button */}
-              {/* <button
-                type="button"
-                onClick={handleRequestLocation}
-                disabled={isBusy}
-                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-70"
-              >
-                {status === "locating" ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Waiting for GPS permission...
-                  </>
-                ) : status === "refining" ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Getting pinpoint location...
-                  </>
-                ) : status === "saving" ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Saving your location...
-                  </>
-                ) : status === "error" ? (
-                  <>
-                    <RefreshCw className="h-4 w-4" />
-                    Try Again
-                  </>
-                ) : (
-                  <>
-                    <Navigation className="h-4 w-4" />
-                    Allow &amp; Share Location
-                  </>
-                )}
-              </button> */}
-            </div>
-          )}
         </div>
       </div>
     </main>

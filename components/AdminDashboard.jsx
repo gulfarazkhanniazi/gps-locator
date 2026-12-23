@@ -1,12 +1,21 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   AlertTriangle,
   Check,
   Clock,
+  Code2,
   Copy,
+  Download,
   ExternalLink,
   Link2,
   MapPin,
@@ -15,7 +24,10 @@ import {
   RefreshCw,
   Smartphone,
   Tablet,
+  Trash2,
+  Upload,
   Users,
+  Wifi,
 } from "lucide-react";
 import VisitorDetailsDrawer from "@/components/VisitorDetailsDrawer";
 import {
@@ -55,13 +67,19 @@ export default function AdminDashboard({
   const [label, setLabel] = useState("");
   const [generating, setGenerating] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [mutatingId, setMutatingId] = useState(null);
+  const [resetting, setResetting] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [error, setError] = useState(initialError || "");
+  const [notice, setNotice] = useState("");
   const [latestGenerated, setLatestGenerated] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
   const [activeTab, setActiveTab] = useState("visitors");
   const [filterToken, setFilterToken] = useState("all");
   const [selectedId, setSelectedId] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const fileInputRef = useRef(null);
+
   const origin = useSyncExternalStore(
     () => () => {},
     () => window.location.origin,
@@ -121,6 +139,18 @@ export default function AdminDashboard({
       ? filteredSubmissions.length - selectedSubmissionIndex
       : 0;
 
+  const fullJsonText = useMemo(() => {
+    return JSON.stringify(
+      {
+        storage: storageInfo,
+        links,
+        submissions,
+      },
+      null,
+      2
+    );
+  }, [storageInfo, links, submissions]);
+
   function buildShareUrl(token) {
     return `${origin || ""}/share/${token}`;
   }
@@ -151,6 +181,7 @@ export default function AdminDashboard({
     event.preventDefault();
     setGenerating(true);
     setError("");
+    setNotice("");
     try {
       const response = await fetch("/api/links", {
         method: "POST",
@@ -176,6 +207,150 @@ export default function AdminDashboard({
     }
   }
 
+  async function handleDeleteSubmission(id) {
+    if (!window.confirm("Delete this location record permanently?")) return;
+    setMutatingId(id);
+    setError("");
+    try {
+      const res = await fetch(`/api/submissions?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to delete location.");
+      }
+      if (selectedId === id) {
+        setSelectedId(null);
+        setDrawerOpen(false);
+      }
+      await fetchRecords({ silent: true });
+      setNotice("Location record deleted.");
+    } catch (err) {
+      setError(err.message || "Could not delete location.");
+    } finally {
+      setMutatingId(null);
+    }
+  }
+
+  async function handleDeleteLink(link) {
+    const msg =
+      link.submissionCount > 0
+        ? `Delete link "${link.label || link.token}" and its ${
+            link.submissionCount
+          } saved location(s)?`
+        : `Delete link "${link.label || link.token}"?`;
+    if (!window.confirm(msg)) return;
+
+    setMutatingId(link.id);
+    setError("");
+    try {
+      const res = await fetch(
+        `/api/links?id=${encodeURIComponent(link.id)}&deleteSubmissions=true`,
+        { method: "DELETE" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to delete link.");
+      }
+      if (filterToken === link.token) {
+        setFilterToken("all");
+      }
+      if (latestGenerated?.id === link.id) {
+        setLatestGenerated(null);
+      }
+      await fetchRecords({ silent: true });
+      setNotice("Link deleted.");
+    } catch (err) {
+      setError(err.message || "Could not delete link.");
+    } finally {
+      setMutatingId(null);
+    }
+  }
+
+  async function handleResetAll() {
+    if (
+      !window.confirm(
+        "Reset all data? This will permanently delete ALL generated links and ALL submitted locations from the JSON store."
+      )
+    ) {
+      return;
+    }
+
+    setResetting(true);
+    setError("");
+    try {
+      const res = await fetch("/api/submissions?all=true", {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to reset all data.");
+      }
+      setLinks([]);
+      setSubmissions([]);
+      setLatestGenerated(null);
+      setSelectedId(null);
+      setDrawerOpen(false);
+      setFilterToken("all");
+      setNotice("All links and location records have been reset.");
+    } catch (err) {
+      setError(err.message || "Could not reset data.");
+    } finally {
+      setResetting(false);
+    }
+  }
+
+  function handleDownloadJson() {
+    const blob = new Blob(
+      [JSON.stringify({ links, submissions }, null, 2) + "\n"],
+      { type: "application/json" }
+    );
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `pinshare-records-${new Date()
+      .toISOString()
+      .slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleImportFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setImporting(true);
+    setError("");
+    setNotice("");
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await fetch("/api/submissions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to import JSON file.");
+      }
+      setLinks(data.links || []);
+      setSubmissions(data.submissions || []);
+      setNotice(
+        `Imported ${data.imported?.addedLinks || 0} link(s) and ${
+          data.imported?.addedSubmissions || 0
+        } location(s).`
+      );
+    } catch (err) {
+      setError(err.message || "Invalid JSON file.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
   function handleSelectSubmission(id, openDrawer = true) {
     setSelectedId(id);
     if (openDrawer) {
@@ -190,7 +365,7 @@ export default function AdminDashboard({
     <div className="min-h-screen bg-slate-50">
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white shadow-sm">
               <MapPin className="h-5 w-5 text-teal-400" />
@@ -200,22 +375,43 @@ export default function AdminDashboard({
                 PinShare Admin
               </h1>
               <p className="text-xs text-slate-500">
-                Recent GPS Locations &amp; Link Generator
+                GPS Locations, Device/IP Logs &amp; JSON Store
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => fetchRecords()}
-            disabled={refreshing}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-            />
-            <span>Refresh</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadJson}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Export JSON</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => fetchRecords()}
+              disabled={refreshing}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+              />
+              <span>Refresh</span>
+            </button>
+            {(links.length > 0 || submissions.length > 0) && (
+              <button
+                type="button"
+                onClick={handleResetAll}
+                disabled={resetting}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 disabled:opacity-60"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>{resetting ? "Resetting..." : "Reset All"}</span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -236,6 +432,22 @@ export default function AdminDashboard({
           </div>
         )}
 
+        {notice && (
+          <div
+            role="status"
+            className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+          >
+            <span>{notice}</span>
+            <button
+              type="button"
+              onClick={() => setNotice("")}
+              className="text-xs font-semibold underline"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {storageInfo?.isTemporary && (
           <div
             role="status"
@@ -246,14 +458,12 @@ export default function AdminDashboard({
               <strong className="font-semibold">
                 Temporary serverless storage active:
               </strong>{" "}
-              This host has a read-only app directory (such as Vercel&apos;s{" "}
-              <code className="font-mono">/var/task</code>), so records are
-              currently saved to{" "}
-              <code className="font-mono">{storageInfo.file}</code>. Data may
-              reset when serverless instances restart or scale; run on a
-              persistent Node server (or mount a writable{" "}
-              <code className="font-mono">DATA_DIR</code>) for permanent JSON
-              storage.
+              This host mounts the app folder as read-only, so records are saved
+              to <code className="font-mono">{storageInfo.file}</code>. Use{" "}
+              <strong>Export JSON</strong> / <strong>Import JSON</strong> to
+              back up records across serverless restarts, or run on a server with
+              a writable disk for permanent{" "}
+              <code className="font-mono">data/records.json</code> storage.
             </div>
           </div>
         )}
@@ -403,7 +613,7 @@ export default function AdminDashboard({
           </div>
         </section>
 
-        {/* Map + Visitors/Links Grid */}
+        {/* Map + Visitors/Links/JSON Grid */}
         <section className="grid gap-6 lg:grid-cols-12">
           {/* Interactive Map */}
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:col-span-7">
@@ -451,25 +661,25 @@ export default function AdminDashboard({
             </p>
           </div>
 
-          {/* Visitors & Links Panel */}
+          {/* Visitors / Links / Raw JSON Panel */}
           <div className="flex flex-col rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-5">
-            <div className="flex items-center border-b border-slate-200 px-3 pt-3">
+            <div className="flex items-center overflow-x-auto border-b border-slate-200 px-3 pt-3">
               <button
                 type="button"
                 onClick={() => setActiveTab("visitors")}
-                className={`inline-flex items-center gap-1.5 border-b-2 px-3 pb-3 text-sm font-medium transition ${
+                className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 pb-3 text-sm font-medium transition ${
                   activeTab === "visitors"
                     ? "border-teal-700 text-teal-800"
                     : "border-transparent text-slate-500 hover:text-slate-800"
                 }`}
               >
                 <Users className="h-4 w-4" />
-                Recent Locations ({filteredSubmissions.length})
+                Locations ({filteredSubmissions.length})
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab("links")}
-                className={`inline-flex items-center gap-1.5 border-b-2 px-3 pb-3 text-sm font-medium transition ${
+                className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 pb-3 text-sm font-medium transition ${
                   activeTab === "links"
                     ? "border-teal-700 text-teal-800"
                     : "border-transparent text-slate-500 hover:text-slate-800"
@@ -477,6 +687,18 @@ export default function AdminDashboard({
               >
                 <Link2 className="h-4 w-4" />
                 Links ({links.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("json")}
+                className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 pb-3 text-sm font-medium transition ${
+                  activeTab === "json"
+                    ? "border-teal-700 text-teal-800"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <Code2 className="h-4 w-4" />
+                Raw JSON
               </button>
             </div>
 
@@ -492,8 +714,8 @@ export default function AdminDashboard({
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-slate-500">
                       When someone opens your link and approves browser GPS
-                      permission, their exact coordinates and device details
-                      will appear here.
+                      permission, their exact coordinates, IP address, and
+                      device details will appear here.
                     </p>
                   </div>
                 ) : (
@@ -503,18 +725,22 @@ export default function AdminDashboard({
                       const isSelected = sub.id === selectedId;
                       const quality = getAccuracyQuality(sub.accuracy);
                       return (
-                        <button
+                        <div
                           key={sub.id}
-                          type="button"
-                          onClick={() => handleSelectSubmission(sub.id, true)}
-                          className={`w-full rounded-xl border p-3.5 text-left transition ${
+                          className={`rounded-xl border p-3.5 transition ${
                             isSelected
                               ? "border-blue-500 bg-blue-50/50 ring-1 ring-blue-500/30"
                               : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <div className="flex min-w-0 items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleSelectSubmission(sub.id, true)
+                              }
+                              className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                            >
                               <span
                                 className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white ${
                                   isSelected ? "bg-blue-600" : "bg-teal-700"
@@ -525,141 +751,237 @@ export default function AdminDashboard({
                               <span className="truncate text-sm font-semibold text-slate-900">
                                 {sub.linkLabel || `Visitor #${visitorNumber}`}
                               </span>
-                            </div>
-                            <span
-                              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                quality.tone === "emerald"
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : quality.tone === "blue"
-                                  ? "bg-blue-50 text-blue-700"
-                                  : "bg-amber-50 text-amber-800"
-                              }`}
-                            >
-                              {formatAccuracy(sub.accuracy)}
-                            </span>
-                          </div>
-
-                          <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-2 font-mono text-[11.5px] text-slate-700">
-                            <div>
-                              <span className="font-sans text-[10px] font-medium uppercase text-slate-400">
-                                Lat
+                            </button>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                  quality.tone === "emerald"
+                                    ? "bg-emerald-50 text-emerald-700"
+                                    : quality.tone === "blue"
+                                    ? "bg-blue-50 text-blue-700"
+                                    : "bg-amber-50 text-amber-800"
+                                }`}
+                              >
+                                {formatAccuracy(sub.accuracy)}
                               </span>
-                              <div>{formatCoordinate(sub.latitude, 6)}</div>
+                              <button
+                                type="button"
+                                disabled={mutatingId === sub.id}
+                                onClick={() => handleDeleteSubmission(sub.id)}
+                                title="Delete this location"
+                                className="rounded-md p-1 text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
                             </div>
-                            <div>
-                              <span className="font-sans text-[10px] font-medium uppercase text-slate-400">
-                                Lng
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => handleSelectSubmission(sub.id, true)}
+                            className="mt-2.5 block w-full text-left"
+                          >
+                            <div className="grid grid-cols-2 gap-2 rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-2 font-mono text-[11.5px] text-slate-700">
+                              <div>
+                                <span className="font-sans text-[10px] font-medium uppercase text-slate-400">
+                                  Lat
+                                </span>
+                                <div>{formatCoordinate(sub.latitude, 6)}</div>
+                              </div>
+                              <div>
+                                <span className="font-sans text-[10px] font-medium uppercase text-slate-400">
+                                  Lng
+                                </span>
+                                <div>{formatCoordinate(sub.longitude, 6)}</div>
+                              </div>
+                            </div>
+
+                            <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                              <span className="inline-flex items-center gap-1">
+                                <DeviceBadgeIcon type={sub.device?.type} />
+                                {sub.device?.label ||
+                                  sub.device?.type ||
+                                  "Device"}
                               </span>
-                              <div>{formatCoordinate(sub.longitude, 6)}</div>
+                              <span>{formatBrowser(sub.browser)}</span>
+                              <span>{formatOs(sub.os)}</span>
+                              {sub.ipAddress && (
+                                <span className="inline-flex items-center gap-1 font-mono text-[11px] text-slate-500">
+                                  <Wifi className="h-3 w-3" />
+                                  {sub.ipAddress}
+                                </span>
+                              )}
                             </div>
-                          </div>
 
-                          <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
-                            <span className="inline-flex items-center gap-1">
-                              <DeviceBadgeIcon type={sub.device?.type} />
-                              {sub.device?.label || sub.device?.type || "Device"}
-                            </span>
-                            <span>{formatBrowser(sub.browser)}</span>
-                            <span>{formatOs(sub.os)}</span>
-                          </div>
-
-                          <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
-                            <span suppressHydrationWarning>
-                              {formatDateTime(sub.submittedAt)}
-                            </span>
-                            <span className="font-medium text-teal-700">
-                              Details →
-                            </span>
-                          </div>
-                        </button>
+                            <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
+                              <span suppressHydrationWarning>
+                                {formatDateTime(sub.submittedAt)}
+                              </span>
+                              <span className="font-medium text-teal-700">
+                                Full Info &amp; JSON →
+                              </span>
+                            </div>
+                          </button>
+                        </div>
                       );
                     })}
                   </div>
                 )
-              ) : links.length === 0 ? (
-                <div className="flex h-64 flex-col items-center justify-center px-6 text-center">
-                  <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-400">
-                    <Link2 className="h-5 w-5" />
+              ) : activeTab === "links" ? (
+                links.length === 0 ? (
+                  <div className="flex h-64 flex-col items-center justify-center px-6 text-center">
+                    <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                      <Link2 className="h-5 w-5" />
+                    </div>
+                    <p className="text-sm font-semibold text-slate-800">
+                      No links generated yet
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Click <strong>Generate Link</strong> above to create your
+                      first unique URL.
+                    </p>
                   </div>
-                  <p className="text-sm font-semibold text-slate-800">
-                    No links generated yet
-                  </p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Click <strong>Generate Link</strong> above to create your
-                    first unique URL.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {links.map((link) => {
-                    const shareUrl = buildShareUrl(link.token);
-                    return (
-                      <div
-                        key={link.id}
-                        className="rounded-xl border border-slate-200 bg-white p-3.5"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="truncate text-sm font-semibold text-slate-900">
-                              {link.label || "Untitled Link"}
+                ) : (
+                  <div className="space-y-2.5">
+                    {links.map((link) => {
+                      const shareUrl = buildShareUrl(link.token);
+                      return (
+                        <div
+                          key={link.id}
+                          className="rounded-xl border border-slate-200 bg-white p-3.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="truncate text-sm font-semibold text-slate-900">
+                                {link.label || "Untitled Link"}
+                              </div>
+                              <div
+                                suppressHydrationWarning
+                                className="mt-0.5 text-[11px] text-slate-500"
+                              >
+                                Created {formatDateTime(link.createdAt)}
+                              </div>
                             </div>
-                            <div
-                              suppressHydrationWarning
-                              className="mt-0.5 text-[11px] text-slate-500"
-                            >
-                              Created {formatDateTime(link.createdAt)}
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFilterToken(link.token);
+                                  setActiveTab("visitors");
+                                }}
+                                className="rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-800 transition hover:bg-teal-100"
+                              >
+                                {link.submissionCount}{" "}
+                                {link.submissionCount === 1
+                                  ? "location"
+                                  : "locations"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={mutatingId === link.id}
+                                onClick={() => handleDeleteLink(link)}
+                                title="Delete link"
+                                className="rounded-md p-1 text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFilterToken(link.token);
-                              setActiveTab("visitors");
-                            }}
-                            className="shrink-0 rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-800 transition hover:bg-teal-100"
-                          >
-                            {link.submissionCount}{" "}
-                            {link.submissionCount === 1
-                              ? "location"
-                              : "locations"}
-                          </button>
-                        </div>
 
-                        <div className="mt-2.5 truncate rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5 font-mono text-[11.5px] text-slate-600">
-                          {shareUrl}
-                        </div>
+                          <div className="mt-2.5 truncate rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5 font-mono text-[11.5px] text-slate-600">
+                            {shareUrl}
+                          </div>
 
-                        <div className="mt-2.5 flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(link.id, shareUrl)}
-                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
-                          >
-                            {copiedId === link.id ? (
-                              <>
-                                <Check className="h-3.5 w-3.5 text-emerald-600" />
-                                Copied
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-3.5 w-3.5" />
-                                Copy URL
-                              </>
-                            )}
-                          </button>
-                          <a
-                            href={`/share/${link.token}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
-                          >
-                            Open
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
+                          <div className="mt-2.5 flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(link.id, shareUrl)}
+                              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                            >
+                              {copiedId === link.id ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                  Copied
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3.5 w-3.5" />
+                                  Copy URL
+                                </>
+                              )}
+                            </button>
+                            <a
+                              href={`/share/${link.token}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                            >
+                              Open
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
+                )
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs text-slate-500">
+                      File:{" "}
+                      <code className="font-mono text-slate-700">
+                        {storageInfo?.file || "data/records.json"}
+                      </code>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleCopy("fullJson", fullJsonText)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                      >
+                        {copiedId === "fullJson" ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            Copy JSON
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadJson}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Download
+                      </button>
+                      <button
+                        type="button"
+                        disabled={importing}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        {importing ? "Importing..." : "Import"}
+                      </button>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="application/json,.json"
+                        onChange={handleImportFile}
+                        className="hidden"
+                      />
+                    </div>
+                  </div>
+
+                  <pre className="max-h-[450px] overflow-auto rounded-xl border border-slate-200 bg-slate-950 p-3.5 font-mono text-[11px] leading-relaxed text-emerald-300">
+                    {fullJsonText}
+                  </pre>
                 </div>
               )}
             </div>
@@ -672,6 +994,8 @@ export default function AdminDashboard({
           submission={selectedSubmission}
           visitorNumber={selectedVisitorNumber}
           onClose={() => setDrawerOpen(false)}
+          onDelete={handleDeleteSubmission}
+          deleting={mutatingId === selectedSubmission.id}
         />
       )}
     </div>
