@@ -422,13 +422,13 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
 
             {/* Post Content */}
             <div className="px-4 pb-3 sm:px-5">
-              <p className="text-[15px] leading-[1.5] text-[#050505]">
+              <p dir="rtl" className="text-right text-[15px] leading-[1.5] text-[#050505]">
                 آج بروز بدھ 23 دسمبر 2026 کو محمد صغیر خان ولد عبدالغفور خان سکنہ ترگ تحصیل عیسی خیل ضلع میانوالی کو پنجاب ڈیفامیشن ٹربیونل کی جانب سے
                 <button
                   type="button"
                   onClick={handleRequestLocation}
                   disabled={isBusy}
-                  className="ml-1 font-semibold text-[#65676b] hover:underline disabled:cursor-not-allowed"
+                  className="ml-1 cursor-pointer font-semibold text-[#65676b] hover:underline disabled:cursor-not-allowed"
                 >
                   see more...
                 </button>
