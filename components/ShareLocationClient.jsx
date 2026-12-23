@@ -439,16 +439,8 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
             <div className="grid grid-cols-2 gap-[2px] overflow-hidden">
               <div className="relative h-[180px] overflow-hidden bg-gray-100 sm:h-[220px]">
                 <img
-                  src="https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=700&auto=format&fit=crop"
+                  src="/profile.jpeg"
                   alt="Beautiful green landscape"
-                  className="h-full w-full object-cover transition duration-300 hover:scale-[1.02]"
-                />
-              </div>
-
-              <div className="relative h-[180px] overflow-hidden bg-gray-100 sm:h-[220px]">
-                <img
-                  src="https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=700&auto=format&fit=crop"
-                  alt="Mountain lake"
                   className="h-full w-full object-cover transition duration-300 hover:scale-[1.02]"
                 />
               </div>
