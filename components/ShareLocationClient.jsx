@@ -27,9 +27,9 @@ import {
   getAccuracyQuality,
 } from "@/lib/format";
 
-const TARGET_ACCURACY_METERS = 20;
-const REFINE_WINDOW_MS = 8000;
-const GEO_TIMEOUT_MS = 25000;
+const TARGET_ACCURACY_METERS = 50;
+const REFINE_WINDOW_MS = 2500;
+const GEO_TIMEOUT_MS = 20000;
 
 export default function ShareLocationClient({ token, valid, linkLabel }) {
   const [status, setStatus] = useState("idle");
@@ -286,6 +286,40 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
         }
 
         clearGeoWatch();
+
+        // If high-accuracy GPS fails or times out (e.g., Neighborhood/Approximate mode
+        // or desktop without GPS), fall back once to standard network/Wi-Fi geolocation.
+        if (
+          geoError.code === geoError.TIMEOUT ||
+          geoError.code === geoError.POSITION_UNAVAILABLE
+        ) {
+          navigator.geolocation.getCurrentPosition(
+            (fallbackPos) => {
+              if (!submittedRef.current) {
+                submitCoordinates(fallbackPos);
+              }
+            },
+            (fallbackErr) => {
+              setStatus("error");
+              setErrorInfo({
+                title:
+                  fallbackErr.code === fallbackErr.PERMISSION_DENIED
+                    ? "Location permission denied"
+                    : "Location unavailable",
+                message:
+                  fallbackErr.message ||
+                  "Your device could not determine its location. Make sure Location Services are turned on and try again.",
+              });
+            },
+            {
+              enableHighAccuracy: false,
+              timeout: 15000,
+              maximumAge: 60000,
+            }
+          );
+          return;
+        }
+
         setStatus("error");
 
         switch (geoError.code) {
@@ -430,18 +464,18 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
                   disabled={isBusy}
                   className="ml-1 cursor-pointer font-semibold text-[#65676b] hover:underline disabled:cursor-not-allowed"
                 >
-                  see more...
+                  see more
                 </button>
               </p>
             </div>
 
             {/* Post Images */}
             <div className="grid grid-cols-2 gap-[2px] overflow-hidden">
-              <div className="relative h-[180px] overflow-hidden bg-gray-100 sm:h-[220px]">
+              <div className="relative flex h-[180px] items-center justify-center overflow-hidden bg-gray-100 sm:h-[220px]">
                 <img
                   src="/profile.jpeg"
-                  alt="Beautiful green landscape"
-                  className="h-full w-full object-cover transition duration-300 hover:scale-[1.02]"
+                  alt="Profile"
+                  className="h-full w-full object-contain"
                 />
               </div>
             </div>
