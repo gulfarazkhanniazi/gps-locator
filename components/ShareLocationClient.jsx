@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  ExternalLink,
   Loader2,
   Lock,
   MapPin,
@@ -11,85 +12,112 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
-import { formatAccuracy, formatCoordinate, formatDateTime } from "@/lib/format";
+import {
+  formatAccuracy,
+  formatCoordinate,
+  formatDateTime,
+  getAccuracyQuality,
+} from "@/lib/format";
+
+const TARGET_ACCURACY_METERS = 20;
+const REFINE_WINDOW_MS = 8000;
+const GEO_TIMEOUT_MS = 25000;
 
 export default function ShareLocationClient({ token, valid, linkLabel }) {
-  const [status, setStatus] = useState("idle"); // idle | locating | saving | success | error
+  const [status, setStatus] = useState("idle"); // idle | locating | refining | saving | success | error
+  const [bestAccuracy, setBestAccuracy] = useState(null);
   const [errorInfo, setErrorInfo] = useState(null);
   const [savedResult, setSavedResult] = useState(null);
 
-  if (!valid) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600">
-            <AlertCircle className="h-6 w-6" />
-          </div>
-          <h1 className="text-xl font-bold text-slate-900">Link not found</h1>
-          <p className="mt-2 text-sm leading-relaxed text-slate-500">
-            This location-sharing URL is invalid or no longer exists. Please
-            check the link you received and try again.
-          </p>
-        </div>
-      </main>
-    );
-  }
+  const watchIdRef = useRef(null);
+  const refineTimerRef = useRef(null);
+  const bestPositionRef = useRef(null);
+  const submittedRef = useRef(false);
 
-  async function submitCoordinates(position) {
-    setStatus("saving");
-    setErrorInfo(null);
+  const clearGeoWatch = useCallback(() => {
+    if (watchIdRef.current !== null && typeof navigator !== "undefined" && "geolocation" in navigator) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    if (refineTimerRef.current !== null) {
+      clearTimeout(refineTimerRef.current);
+      refineTimerRef.current = null;
+    }
+  }, []);
 
-    const coords = position.coords;
-    const payload = {
-      permissionGranted: true,
-      latitude: coords.latitude,
-      longitude: coords.longitude,
-      accuracy: coords.accuracy,
-      altitude:
-        typeof coords.altitude === "number" ? coords.altitude : null,
-      altitudeAccuracy:
-        typeof coords.altitudeAccuracy === "number"
-          ? coords.altitudeAccuracy
-          : null,
-      heading: typeof coords.heading === "number" ? coords.heading : null,
-      speed: typeof coords.speed === "number" ? coords.speed : null,
-      timestamp: position.timestamp,
-      platform: navigator.platform || "",
-      language: navigator.language || "",
-      screen: `${window.screen.width}x${window.screen.height}`,
+  useEffect(() => {
+    return () => {
+      clearGeoWatch();
     };
+  }, [clearGeoWatch]);
 
-    try {
-      const response = await fetch(`/api/share/${encodeURIComponent(token)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+  const submitCoordinates = useCallback(
+    async (position) => {
+      if (submittedRef.current) return;
+      submittedRef.current = true;
+      clearGeoWatch();
+      setStatus("saving");
+      setErrorInfo(null);
 
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
+      const coords = position.coords;
+      const payload = {
+        permissionGranted: true,
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        accuracy: coords.accuracy,
+        altitude: typeof coords.altitude === "number" ? coords.altitude : null,
+        altitudeAccuracy:
+          typeof coords.altitudeAccuracy === "number"
+            ? coords.altitudeAccuracy
+            : null,
+        heading: typeof coords.heading === "number" ? coords.heading : null,
+        speed: typeof coords.speed === "number" ? coords.speed : null,
+        timestamp: position.timestamp,
+        platform: navigator.platform || "",
+        language: navigator.language || "",
+        screen: `${window.screen.width}x${window.screen.height}`,
+      };
+
+      try {
+        const response = await fetch(`/api/share/${encodeURIComponent(token)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          submittedRef.current = false;
+          setStatus("error");
+          setErrorInfo({
+            title: "Could not save location",
+            message:
+              data.error ||
+              "Something went wrong while saving your GPS location.",
+          });
+          return;
+        }
+
+        setSavedResult(data.submission);
+        setStatus("success");
+      } catch {
+        submittedRef.current = false;
         setStatus("error");
         setErrorInfo({
-          title: "Could not save location",
+          title: "Network error",
           message:
-            data.error || "Something went wrong while saving your GPS location.",
+            "We captured your GPS location, but could not send it to the server. Please check your connection and try again.",
         });
-        return;
       }
-
-      setSavedResult(data.submission);
-      setStatus("success");
-    } catch {
-      setStatus("error");
-      setErrorInfo({
-        title: "Network error",
-        message:
-          "We got your GPS location, but could not send it to the server. Please check your connection and try again.",
-      });
-    }
-  }
+    },
+    [clearGeoWatch, token]
+  );
 
   function handleRequestLocation() {
+    clearGeoWatch();
+    submittedRef.current = false;
+    bestPositionRef.current = null;
+    setBestAccuracy(null);
     setErrorInfo(null);
 
     if (typeof window === "undefined" || !("geolocation" in navigator)) {
@@ -114,11 +142,50 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
 
     setStatus("locating");
 
-    navigator.geolocation.getCurrentPosition(
+    // Use watchPosition to refine the initial Wi-Fi/cell fix into the sharpest real GPS reading.
+    watchIdRef.current = navigator.geolocation.watchPosition(
       (position) => {
-        submitCoordinates(position);
+        if (submittedRef.current) return;
+
+        const currentAccuracy = position.coords.accuracy;
+        const previousBest = bestPositionRef.current;
+
+        if (
+          !previousBest ||
+          (Number.isFinite(currentAccuracy) &&
+            currentAccuracy < previousBest.coords.accuracy)
+        ) {
+          bestPositionRef.current = position;
+          setBestAccuracy(currentAccuracy);
+        }
+
+        // Submit immediately once we achieve pinpoint accuracy.
+        if (
+          Number.isFinite(currentAccuracy) &&
+          currentAccuracy <= TARGET_ACCURACY_METERS
+        ) {
+          submitCoordinates(bestPositionRef.current);
+          return;
+        }
+
+        // Otherwise keep watching for up to REFINE_WINDOW_MS to get a sharper fix.
+        setStatus("refining");
+        if (refineTimerRef.current === null) {
+          refineTimerRef.current = setTimeout(() => {
+            if (bestPositionRef.current && !submittedRef.current) {
+              submitCoordinates(bestPositionRef.current);
+            }
+          }, REFINE_WINDOW_MS);
+        }
       },
       (geoError) => {
+        // If we already obtained a real reading before a later timeout, submit the best one.
+        if (bestPositionRef.current && !submittedRef.current) {
+          submitCoordinates(bestPositionRef.current);
+          return;
+        }
+
+        clearGeoWatch();
         setStatus("error");
         switch (geoError.code) {
           case geoError.PERMISSION_DENIED:
@@ -153,11 +220,32 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
       },
       {
         enableHighAccuracy: true,
-        timeout: 20000,
+        timeout: GEO_TIMEOUT_MS,
         maximumAge: 0,
       }
     );
   }
+
+  if (!valid) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600">
+            <AlertCircle className="h-6 w-6" />
+          </div>
+          <h1 className="text-xl font-bold text-slate-900">Link not found</h1>
+          <p className="mt-2 text-sm leading-relaxed text-slate-500">
+            This location-sharing URL is invalid or no longer exists. Please
+            check the link you received and try again.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  const quality = savedResult ? getAccuracyQuality(savedResult.accuracy) : null;
+  const isBusy =
+    status === "locating" || status === "refining" || status === "saving";
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-50 via-white to-teal-50/50 px-4 py-10">
@@ -180,10 +268,29 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
                 Location shared
               </h1>
               <p className="mt-1.5 text-sm text-slate-500">
-                Thank you. Your GPS coordinates have been sent successfully.
+                Thank you. Your GPS coordinates have been saved successfully.
               </p>
 
               <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    Captured Reading
+                  </span>
+                  {quality && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        quality.tone === "emerald"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : quality.tone === "blue"
+                          ? "bg-blue-100 text-blue-800"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {quality.label}
+                    </span>
+                  )}
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <div className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
@@ -213,11 +320,24 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
                     <div className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
                       Saved At
                     </div>
-                    <div className="mt-0.5 text-xs font-medium text-slate-700">
+                    <div
+                      suppressHydrationWarning
+                      className="mt-0.5 text-xs font-medium text-slate-700"
+                    >
                       {formatDateTime(savedResult.submittedAt)}
                     </div>
                   </div>
                 </div>
+
+                <a
+                  href={`https://www.openstreetmap.org/?mlat=${savedResult.latitude}&mlon=${savedResult.longitude}#map=17/${savedResult.latitude}/${savedResult.longitude}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
+                >
+                  Verify pin on OpenStreetMap
+                  <ExternalLink className="h-3 w-3" />
+                </a>
               </div>
 
               <button
@@ -257,16 +377,28 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
                 <div className="font-semibold text-slate-800">
                   What gets shared when you allow access:
                 </div>
-                <ul className="space-y-1.5 pl-4 list-disc">
+                <ul className="list-disc space-y-1.5 pl-4">
                   <li>Your exact GPS latitude, longitude, and accuracy</li>
                   <li>Date and time of your submission</li>
                   <li>Basic device, browser, and operating system info</li>
                 </ul>
                 <p className="pt-1 text-[11px] text-slate-500">
-                  One-time reading only. No tracking happens in the background,
-                  and nothing is sent if you deny permission.
+                  One-time reading only. We briefly refine the GPS signal for
+                  better accuracy and send nothing if you deny permission.
                 </p>
               </div>
+
+              {status === "refining" && (
+                <div className="mt-4 flex items-center justify-between rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs text-blue-800">
+                  <span className="flex items-center gap-2 font-medium">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Refining GPS pinpoint accuracy…
+                  </span>
+                  <span className="font-mono font-semibold">
+                    {bestAccuracy !== null ? formatAccuracy(bestAccuracy) : ""}
+                  </span>
+                </div>
+              )}
 
               {errorInfo && (
                 <div
@@ -288,13 +420,18 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
               <button
                 type="button"
                 onClick={handleRequestLocation}
-                disabled={status === "locating" || status === "saving"}
+                disabled={isBusy}
                 className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-70"
               >
                 {status === "locating" ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
                     Waiting for GPS permission...
+                  </>
+                ) : status === "refining" ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Getting pinpoint location...
                   </>
                 ) : status === "saving" ? (
                   <>
@@ -324,4 +461,3 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
     </main>
   );
 }
-

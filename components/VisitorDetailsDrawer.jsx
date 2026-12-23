@@ -22,6 +22,7 @@ import {
   formatDateTime,
   formatOs,
   formatRelativeTime,
+  getAccuracyQuality,
 } from "@/lib/format";
 
 function DeviceIcon({ type, className }) {
@@ -39,6 +40,7 @@ export default function VisitorDetailsDrawer({
 
   if (!submission) return null;
 
+  const quality = getAccuracyQuality(submission.accuracy);
   const coordsText = `${formatCoordinate(
     submission.latitude,
     6
@@ -78,7 +80,10 @@ export default function VisitorDetailsDrawer({
                 {submission.linkLabel || `Visitor #${visitorNumber}`}
               </h2>
             </div>
-            <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+            <p
+              suppressHydrationWarning
+              className="mt-1 flex items-center gap-1.5 text-xs text-slate-500"
+            >
               <Clock className="h-3.5 w-3.5" />
               {formatDateTime(submission.submittedAt)} (
               {formatRelativeTime(submission.submittedAt)})
@@ -143,8 +148,21 @@ export default function VisitorDetailsDrawer({
                   <div className="text-[11px] font-medium text-slate-500">
                     Accuracy Radius
                   </div>
-                  <div className="mt-0.5 text-sm font-semibold text-slate-900">
-                    {formatAccuracy(submission.accuracy)}
+                  <div className="mt-0.5 flex items-center gap-2">
+                    <span className="text-sm font-semibold text-slate-900">
+                      {formatAccuracy(submission.accuracy)}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        quality.tone === "emerald"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : quality.tone === "blue"
+                          ? "bg-blue-100 text-blue-800"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {quality.label}
+                    </span>
                   </div>
                 </div>
                 <Navigation className="h-4 w-4 text-blue-600" />

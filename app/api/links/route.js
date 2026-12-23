@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { isRequestAuthenticated } from "@/lib/auth";
 import { createLink, getDashboardData } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
@@ -17,11 +16,7 @@ function getOrigin(request) {
   return new URL(request.url).origin;
 }
 
-export async function GET(request) {
-  if (!isRequestAuthenticated(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+export async function GET() {
   try {
     const { links } = await getDashboardData();
     return NextResponse.json({ links });
@@ -34,10 +29,6 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  if (!isRequestAuthenticated(request)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   let body = {};
   try {
     const text = await request.text();
@@ -73,4 +64,3 @@ export async function POST(request) {
     );
   }
 }
-

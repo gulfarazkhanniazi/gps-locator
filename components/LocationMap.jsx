@@ -170,20 +170,29 @@ export default function LocationMap({
         accuracyCircleRef.current = L.circle(latLng, {
           radius: submission.accuracy,
           color: "#2563eb",
-          weight: 1.5,
-          opacity: 0.7,
+          weight: 2,
+          opacity: 0.75,
           fillColor: "#3b82f6",
           fillOpacity: 0.14,
         }).addTo(map);
+      } else if (Number.isFinite(submission.accuracy) && submission.accuracy > 0) {
+        L.circle(latLng, {
+          radius: submission.accuracy,
+          color: "#0f766e",
+          weight: 1,
+          opacity: 0.45,
+          fillColor: "#14b8a6",
+          fillOpacity: 0.08,
+        }).addTo(markersLayer);
       }
     });
 
     if (!hasFittedOnceRef.current && latLngs.length > 0) {
       hasFittedOnceRef.current = true;
       if (latLngs.length === 1) {
-        map.setView(latLngs[0], 15);
+        map.setView(latLngs[0], 16);
       } else {
-        map.fitBounds(L.latLngBounds(latLngs), { padding: [48, 48], maxZoom: 15 });
+        map.fitBounds(L.latLngBounds(latLngs), { padding: [48, 48], maxZoom: 16 });
       }
     }
   }, [submissions, selectedId]);
@@ -197,7 +206,7 @@ export default function LocationMap({
     if (!submission) return;
 
     const currentZoom = map.getZoom();
-    const targetZoom = Math.max(currentZoom, 15);
+    const targetZoom = Math.max(currentZoom, 17);
     map.flyTo([submission.latitude, submission.longitude], targetZoom, {
       duration: 0.6,
     });

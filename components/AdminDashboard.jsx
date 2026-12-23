@@ -2,14 +2,12 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
 import {
   Check,
   Clock,
   Copy,
   ExternalLink,
   Link2,
-  LogOut,
   MapPin,
   Monitor,
   Plus,
@@ -26,6 +24,7 @@ import {
   formatDateTime,
   formatOs,
   formatRelativeTime,
+  getAccuracyQuality,
 } from "@/lib/format";
 
 const LocationMap = dynamic(() => import("@/components/LocationMap"), {
@@ -43,14 +42,17 @@ function DeviceBadgeIcon({ type }) {
   return <Monitor className="h-3.5 w-3.5" />;
 }
 
-export default function AdminDashboard({ initialLinks, initialSubmissions }) {
-  const router = useRouter();
+export default function AdminDashboard({
+  initialLinks,
+  initialSubmissions,
+  initialError = "",
+}) {
   const [links, setLinks] = useState(initialLinks || []);
   const [submissions, setSubmissions] = useState(initialSubmissions || []);
   const [label, setLabel] = useState("");
   const [generating, setGenerating] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(initialError || "");
   const [latestGenerated, setLatestGenerated] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
   const [activeTab, setActiveTab] = useState("visitors");
@@ -63,42 +65,35 @@ export default function AdminDashboard({ initialLinks, initialSubmissions }) {
     () => ""
   );
 
-  const fetchRecords = useCallback(
-    async ({ silent = false } = {}) => {
-      if (!silent) setRefreshing(true);
-      try {
-        const response = await fetch("/api/submissions", {
-          cache: "no-store",
-        });
-        if (response.status === 401) {
-          router.refresh();
-          return;
-        }
-        const data = await response.json();
-        if (!response.ok) {
-          throw new Error(data.error || "Failed to refresh records.");
-        }
-        setLinks(data.links || []);
-        setSubmissions(data.submissions || []);
-        setError("");
-      } catch (err) {
-        if (!silent) {
-          setError(err.message || "Unable to fetch latest data.");
-        }
-      } finally {
-        if (!silent) setRefreshing(false);
+  const fetchRecords = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setRefreshing(true);
+    try {
+      const response = await fetch("/api/submissions", {
+        cache: "no-store",
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to refresh records.");
       }
-    },
-    [router]
-  );
+      setLinks(data.links || []);
+      setSubmissions(data.submissions || []);
+      setError("");
+    } catch (err) {
+      if (!silent) {
+        setError(err.message || "Unable to fetch latest data.");
+      }
+    } finally {
+      if (!silent) setRefreshing(false);
+    }
+  }, []);
 
-  // Subtle background sync every 15s while dashboard tab is visible.
+  // Subtle background sync every 10s while dashboard tab is visible.
   useEffect(() => {
     const interval = setInterval(() => {
       if (document.visibilityState === "visible") {
         fetchRecords({ silent: true });
       }
-    }, 15000);
+    }, 10000);
     return () => clearInterval(interval);
   }, [fetchRecords]);
 
@@ -123,8 +118,7 @@ export default function AdminDashboard({ initialLinks, initialSubmissions }) {
       : 0;
 
   function buildShareUrl(token) {
-    const base = origin || "";
-    return `${base}/share/${token}`;
+    return `${origin || ""}/share/${token}`;
   }
 
   async function handleCopy(key, text) {
@@ -148,11 +142,6 @@ export default function AdminDashboard({ initialLinks, initialSubmissions }) {
         body: JSON.stringify({ label: label.trim() }),
       });
 
-      if (response.status === 401) {
-        router.refresh();
-        return;
-      }
-
       const data = await response.json();
       if (!response.ok) {
         throw new Error(data.error || "Failed to generate link.");
@@ -169,11 +158,6 @@ export default function AdminDashboard({ initialLinks, initialSubmissions }) {
     } finally {
       setGenerating(false);
     }
-  }
-
-  async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.refresh();
   }
 
   function handleSelectSubmission(id, openDrawer = true) {
@@ -197,35 +181,25 @@ export default function AdminDashboard({ initialLinks, initialSubmissions }) {
             </div>
             <div>
               <h1 className="text-base font-bold leading-tight text-slate-900">
-                PinShare
+                PinShare Admin
               </h1>
               <p className="text-xs text-slate-500">
-                GPS Location Sharing Dashboard
+                Recent GPS Locations &amp; Link Generator
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => fetchRecords()}
-              disabled={refreshing}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
-              />
-              <span className="hidden sm:inline">Refresh</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Logout</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => fetchRecords()}
+            disabled={refreshing}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
+            />
+            <span>Refresh</span>
+          </button>
         </div>
       </header>
 
@@ -249,19 +223,17 @@ export default function AdminDashboard({ initialLinks, initialSubmissions }) {
         {/* Generate Link + Summary Stats */}
         <section className="grid gap-4 lg:grid-cols-12">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-8">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">
-                  Generate a Sharing Link
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Each link is unique and saved permanently in{" "}
-                  <code className="font-mono text-slate-700">
-                    data/records.json
-                  </code>
-                  .
-                </p>
-              </div>
+            <div className="mb-3">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Generate a Sharing Link
+              </h2>
+              <p className="text-xs text-slate-500">
+                Each link is unique and saved permanently in{" "}
+                <code className="font-mono text-slate-700">
+                  data/records.json
+                </code>
+                .
+              </p>
             </div>
 
             <form
@@ -332,7 +304,7 @@ export default function AdminDashboard({ initialLinks, initialSubmissions }) {
           </div>
 
           <div className="grid grid-cols-3 gap-3 lg:col-span-4 lg:grid-cols-1 lg:gap-3">
-            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm flex items-center justify-between">
+            <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm">
               <div>
                 <p className="text-xs font-medium text-slate-500">
                   Generated Links
@@ -341,12 +313,12 @@ export default function AdminDashboard({ initialLinks, initialSubmissions }) {
                   {links.length}
                 </p>
               </div>
-              <div className="hidden sm:flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+              <div className="hidden h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600 sm:flex">
                 <Link2 className="h-5 w-5" />
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm flex items-center justify-between">
+            <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm">
               <div>
                 <p className="text-xs font-medium text-slate-500">
                   Shared Locations
@@ -355,23 +327,26 @@ export default function AdminDashboard({ initialLinks, initialSubmissions }) {
                   {submissions.length}
                 </p>
               </div>
-              <div className="hidden sm:flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
+              <div className="hidden h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700 sm:flex">
                 <MapPin className="h-5 w-5" />
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm flex items-center justify-between">
+            <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm">
               <div className="min-w-0">
                 <p className="text-xs font-medium text-slate-500">
                   Latest Activity
                 </p>
-                <p className="mt-1 truncate text-sm font-semibold text-slate-900">
+                <p
+                  suppressHydrationWarning
+                  className="mt-1 truncate text-sm font-semibold text-slate-900"
+                >
                   {latestSubmissionTime
                     ? formatRelativeTime(latestSubmissionTime)
                     : "No submissions"}
                 </p>
               </div>
-              <div className="hidden sm:flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+              <div className="hidden h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700 sm:flex">
                 <Clock className="h-5 w-5" />
               </div>
             </div>
@@ -421,8 +396,8 @@ export default function AdminDashboard({ initialLinks, initialSubmissions }) {
             />
 
             <p className="mt-2.5 text-[11px] text-slate-400">
-              Click any pin to focus it, view its GPS accuracy circle, and open
-              visitor details. Map data &copy; OpenStreetMap contributors.
+              Click any pin to zoom in, see its GPS accuracy circle, and inspect
+              full visitor details. Map data &copy; OpenStreetMap contributors.
             </p>
           </div>
 
@@ -439,7 +414,7 @@ export default function AdminDashboard({ initialLinks, initialSubmissions }) {
                 }`}
               >
                 <Users className="h-4 w-4" />
-                Visitors ({filteredSubmissions.length})
+                Recent Locations ({filteredSubmissions.length})
               </button>
               <button
                 type="button"
@@ -476,6 +451,7 @@ export default function AdminDashboard({ initialLinks, initialSubmissions }) {
                     {filteredSubmissions.map((sub, idx) => {
                       const visitorNumber = filteredSubmissions.length - idx;
                       const isSelected = sub.id === selectedId;
+                      const quality = getAccuracyQuality(sub.accuracy);
                       return (
                         <button
                           key={sub.id}
@@ -488,7 +464,7 @@ export default function AdminDashboard({ initialLinks, initialSubmissions }) {
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
+                            <div className="flex min-w-0 items-center gap-2">
                               <span
                                 className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white ${
                                   isSelected ? "bg-blue-600" : "bg-teal-700"
@@ -500,20 +476,28 @@ export default function AdminDashboard({ initialLinks, initialSubmissions }) {
                                 {sub.linkLabel || `Visitor #${visitorNumber}`}
                               </span>
                             </div>
-                            <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                            <span
+                              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                quality.tone === "emerald"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : quality.tone === "blue"
+                                  ? "bg-blue-50 text-blue-700"
+                                  : "bg-amber-50 text-amber-800"
+                              }`}
+                            >
                               {formatAccuracy(sub.accuracy)}
                             </span>
                           </div>
 
-                          <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 px-2.5 py-2 font-mono text-[11.5px] text-slate-700 border border-slate-100">
+                          <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-2 font-mono text-[11.5px] text-slate-700">
                             <div>
-                              <span className="text-[10px] font-sans font-medium uppercase text-slate-400">
+                              <span className="font-sans text-[10px] font-medium uppercase text-slate-400">
                                 Lat
                               </span>
                               <div>{formatCoordinate(sub.latitude, 6)}</div>
                             </div>
                             <div>
-                              <span className="text-[10px] font-sans font-medium uppercase text-slate-400">
+                              <span className="font-sans text-[10px] font-medium uppercase text-slate-400">
                                 Lng
                               </span>
                               <div>{formatCoordinate(sub.longitude, 6)}</div>
@@ -530,7 +514,9 @@ export default function AdminDashboard({ initialLinks, initialSubmissions }) {
                           </div>
 
                           <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
-                            <span>{formatDateTime(sub.submittedAt)}</span>
+                            <span suppressHydrationWarning>
+                              {formatDateTime(sub.submittedAt)}
+                            </span>
                             <span className="font-medium text-teal-700">
                               Details →
                             </span>
@@ -567,7 +553,10 @@ export default function AdminDashboard({ initialLinks, initialSubmissions }) {
                             <div className="truncate text-sm font-semibold text-slate-900">
                               {link.label || "Untitled Link"}
                             </div>
-                            <div className="mt-0.5 text-[11px] text-slate-500">
+                            <div
+                              suppressHydrationWarning
+                              className="mt-0.5 text-[11px] text-slate-500"
+                            >
                               Created {formatDateTime(link.createdAt)}
                             </div>
                           </div>
