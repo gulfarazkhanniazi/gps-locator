@@ -555,41 +555,9 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
                   <ExternalLink className="h-3 w-3" />
                 </a>
               </div>
-
-              {/* Share Again */}
-              <button
-                type="button"
-                onClick={handleRequestLocation}
-                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-              >
-                <RefreshCw className="h-4 w-4" />
-                Share Updated Location
-              </button>
-
-              <p className="mt-4 text-xs text-slate-400">
-                You can safely close this page now.
-              </p>
             </div>
           ) : (
             <div>
-
-              {/* GPS Refining Status */}
-              {status === "refining" && (
-                <div className="mt-4 flex items-center justify-between rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs text-blue-800">
-
-                  <span className="flex items-center gap-2 font-medium">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Refining GPS pinpoint accuracy…
-                  </span>
-
-                  <span className="font-mono font-semibold">
-                    {bestAccuracy !== null
-                      ? formatAccuracy(bestAccuracy)
-                      : ""}
-                  </span>
-                </div>
-              )}
-
               {/* Error */}
               {errorInfo && (
                 <div
@@ -647,11 +615,6 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
             </div>
           )}
         </div>
-
-        {/* Footer */}
-        {/* <p className="mt-4 text-center text-[11px] text-slate-400">
-          Powered by your browser&apos;s Geolocation API · PinShare
-        </p> */}
       </div>
     </main>
   );
