@@ -94,7 +94,8 @@ export default function LocationMap({
     });
 
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
+      maxNativeZoom: 19,
+      maxZoom: 20,
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
     }).addTo(map);
@@ -104,13 +105,22 @@ export default function LocationMap({
     mapRef.current = map;
     markersLayerRef.current = markersLayer;
 
-    // Ensure tiles size correctly after initial layout.
+    // Keep map tiles properly sized on mount and container resizes.
     const resizeTimer = setTimeout(() => {
       map.invalidateSize();
     }, 150);
 
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== "undefined" && containerRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        map.invalidateSize();
+      });
+      resizeObserver.observe(containerRef.current);
+    }
+
     return () => {
       clearTimeout(resizeTimer);
+      if (resizeObserver) resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
       markersLayerRef.current = null;

@@ -149,14 +149,18 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
 
         const currentAccuracy = position.coords.accuracy;
         const previousBest = bestPositionRef.current;
+        const hasValidBest =
+          previousBest && Number.isFinite(previousBest.coords.accuracy);
 
         if (
           !previousBest ||
           (Number.isFinite(currentAccuracy) &&
-            currentAccuracy < previousBest.coords.accuracy)
+            (!hasValidBest || currentAccuracy < previousBest.coords.accuracy))
         ) {
           bestPositionRef.current = position;
-          setBestAccuracy(currentAccuracy);
+          setBestAccuracy(
+            Number.isFinite(currentAccuracy) ? currentAccuracy : null
+          );
         }
 
         // Submit immediately once we achieve pinpoint accuracy.

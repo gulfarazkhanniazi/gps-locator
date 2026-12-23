@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
+  AlertTriangle,
   Check,
   Clock,
   Copy,
@@ -45,10 +46,12 @@ function DeviceBadgeIcon({ type }) {
 export default function AdminDashboard({
   initialLinks,
   initialSubmissions,
+  initialStorage = null,
   initialError = "",
 }) {
   const [links, setLinks] = useState(initialLinks || []);
   const [submissions, setSubmissions] = useState(initialSubmissions || []);
+  const [storageInfo, setStorageInfo] = useState(initialStorage || null);
   const [label, setLabel] = useState("");
   const [generating, setGenerating] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -77,6 +80,7 @@ export default function AdminDashboard({
       }
       setLinks(data.links || []);
       setSubmissions(data.submissions || []);
+      if (data.storage) setStorageInfo(data.storage);
       setError("");
     } catch (err) {
       if (!silent) {
@@ -123,7 +127,19 @@ export default function AdminDashboard({
 
   async function handleCopy(key, text) {
     try {
-      await navigator.clipboard.writeText(text);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+      }
       setCopiedId(key);
       setTimeout(() => setCopiedId(null), 1800);
     } catch {
@@ -220,6 +236,28 @@ export default function AdminDashboard({
           </div>
         )}
 
+        {storageInfo?.isTemporary && (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <div className="leading-relaxed">
+              <strong className="font-semibold">
+                Temporary serverless storage active:
+              </strong>{" "}
+              This host has a read-only app directory (such as Vercel&apos;s{" "}
+              <code className="font-mono">/var/task</code>), so records are
+              currently saved to{" "}
+              <code className="font-mono">{storageInfo.file}</code>. Data may
+              reset when serverless instances restart or scale; run on a
+              persistent Node server (or mount a writable{" "}
+              <code className="font-mono">DATA_DIR</code>) for permanent JSON
+              storage.
+            </div>
+          </div>
+        )}
+
         {/* Generate Link + Summary Stats */}
         <section className="grid gap-4 lg:grid-cols-12">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-8">
@@ -228,11 +266,23 @@ export default function AdminDashboard({
                 Generate a Sharing Link
               </h2>
               <p className="text-xs text-slate-500">
-                Each link is unique and saved permanently in{" "}
-                <code className="font-mono text-slate-700">
-                  data/records.json
-                </code>
-                .
+                {storageInfo?.isTemporary ? (
+                  <>
+                    Each link is unique and saved to{" "}
+                    <code className="font-mono text-slate-700">
+                      {storageInfo.file}
+                    </code>
+                    .
+                  </>
+                ) : (
+                  <>
+                    Each link is unique and saved permanently in{" "}
+                    <code className="font-mono text-slate-700">
+                      data/records.json
+                    </code>
+                    .
+                  </>
+                )}
               </p>
             </div>
 

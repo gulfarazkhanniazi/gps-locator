@@ -12,12 +12,14 @@ export const metadata = {
 export default async function AdminPage() {
   let links = [];
   let submissions = [];
+  let storage = null;
   let loadError = "";
 
   try {
     const data = await getDashboardData();
     links = data.links;
     submissions = data.submissions;
+    storage = data.storage;
   } catch (err) {
     loadError = err?.message || "Failed to load saved location records.";
   }
@@ -26,6 +28,7 @@ export default async function AdminPage() {
     <AdminDashboard
       initialLinks={links}
       initialSubmissions={submissions}
+      initialStorage={storage}
       initialError={loadError}
     />
   );

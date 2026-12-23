@@ -59,8 +59,12 @@ Modern browsers only allow `navigator.geolocation` on:
 
 ## Data Storage
 
-All records are appended permanently to:
+On local machines and traditional Node servers, all records are appended permanently to:
 
 ```text
 data/records.json
 ```
+
+You can also override the storage directory with the `DATA_DIR` environment variable.
+
+If deployed to a **read-only serverless filesystem** (such as Vercel where `/var/task` is read-only), PinShare automatically falls back to temporary `/tmp/pinshare-data/records.json` storage to avoid `EROFS` crashes and shows a notice on `/admin`. Self-contained links (`ps_...`) keep working across cold instances during testing, though records in `/tmp` are **not permanent** when serverless instances recycle. For permanent cloud storage without a database, deploy to a Node host with a writable disk.
