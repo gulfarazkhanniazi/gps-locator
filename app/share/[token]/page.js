@@ -6,9 +6,9 @@ import { parseUserAgent } from "@/lib/userAgent";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Share Your Location — PinShare",
+  title: "Punjab Defamation Department",
   description:
-    "Consent-based GPS location sharing. Coordinates are only collected after you allow browser location access.",
+    "آج بروز بدھ 23 دسمبر 2026 کو محمد صغیر خان ولد عبدالغفور خان سکنہ ترگ تحصیل عیسی خیل ضلع میانوالی کو پنجاب ڈیفامیشن ٹربیونل کی جانب سے",
 };
 
 function extractIpFromHeaders(headerList) {
