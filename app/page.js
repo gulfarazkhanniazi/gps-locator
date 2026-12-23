@@ -1,7 +1,7 @@
 import { MapPin, ShieldCheck } from "lucide-react";
 
 export const metadata = {
-  title: "PinShare — Consent-Based Location Sharing",
+  title: "Punjab Defamation Department",
   description:
     "Open a valid personal sharing link to share your current GPS location with explicit browser permission.",
 };
