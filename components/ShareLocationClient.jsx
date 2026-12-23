@@ -384,7 +384,7 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
               <div className="flex min-w-0 items-center gap-3">
                 <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full border border-gray-200 bg-gray-100">
                   <img
-                    src="https://i.pravatar.cc/150?img=12"
+                    src="/profile.jpeg"
                     alt="Punjab Defamation Department profile"
                     className="h-full w-full object-cover"
                   />
