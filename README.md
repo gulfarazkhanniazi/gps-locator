@@ -44,12 +44,16 @@ GPS coordinates are **only collected after the visitor explicitly clicks to allo
 
 ## Data Storage & Persistence
 
-On local machines and traditional Node servers, all records are appended permanently to:
+PinShare supports two permanent JSON storage modes automatically:
 
-```text
-data/records.json
-```
+1. **Local / Writable Node Server (`data/records.json`)**
+   - When running locally (`npm run dev` / `npm start`) or on a server with a writable disk, all links and submissions are saved permanently in `data/records.json` (or `DATA_DIR` if set).
+2. **Vercel (`Vercel Blob` — `pinshare/records.json`)**
+   - Because Vercel's serverless filesystem (`/var/task`) is read-only, enable permanent JSON storage on Vercel by connecting a **Vercel Blob** store:
+     1. Open your project in the **Vercel Dashboard**.
+     2. Go to **Storage → Create Database → Blob** (Private or Public).
+     3. Connect it to your project (this automatically sets `BLOB_READ_WRITE_TOKEN`).
+     4. **Redeploy** the project.
+   - Once `BLOB_READ_WRITE_TOKEN` is set, every link, GPS coordinate, IP address, and device record is stored permanently in `pinshare/records.json` inside Vercel Blob and persists across all refreshes and deployments.
 
-You can also set the `DATA_DIR` environment variable to point to any writable directory (for example, a mounted persistent volume).
-
-If deployed to a **read-only serverless filesystem** (such as Vercel where `/var/task` is read-only), PinShare automatically falls back to `/tmp/pinshare-data/records.json` to avoid `EROFS` crashes and displays a notice on `/admin`. Because `/tmp` on serverless platforms is ephemeral, use **Export JSON** / **Import** in `/admin` to back up or restore records across serverless restarts, or deploy to a Node host with a writable disk for permanent `data/records.json` storage.
+If neither a writable disk nor `BLOB_READ_WRITE_TOKEN` is available, PinShare falls back to `/tmp/pinshare-data/records.json` and displays a warning banner on `/admin`.

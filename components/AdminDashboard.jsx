@@ -458,12 +458,14 @@ export default function AdminDashboard({
               <strong className="font-semibold">
                 Temporary serverless storage active:
               </strong>{" "}
-              This host mounts the app folder as read-only, so records are saved
-              to <code className="font-mono">{storageInfo.file}</code>. Use{" "}
-              <strong>Export JSON</strong> / <strong>Import JSON</strong> to
-              back up records across serverless restarts, or run on a server with
-              a writable disk for permanent{" "}
-              <code className="font-mono">data/records.json</code> storage.
+              <code className="font-mono">BLOB_READ_WRITE_TOKEN</code> is not
+              configured and the app directory is read-only, so records are
+              currently saved to{" "}
+              <code className="font-mono">{storageInfo.file}</code>. To save{" "}
+              <code className="font-mono">records.json</code> permanently on
+              Vercel across refreshes, connect a{" "}
+              <strong>Vercel Blob</strong> store in your Vercel project
+              (Storage → Create → Blob) and redeploy.
             </div>
           </div>
         )}
@@ -476,7 +478,15 @@ export default function AdminDashboard({
                 Generate a Sharing Link
               </h2>
               <p className="text-xs text-slate-500">
-                {storageInfo?.isTemporary ? (
+                {storageInfo?.mode === "vercel-blob" ? (
+                  <>
+                    Each link is unique and saved permanently in{" "}
+                    <code className="font-mono text-slate-700">
+                      Vercel Blob (pinshare/records.json)
+                    </code>
+                    .
+                  </>
+                ) : storageInfo?.isTemporary ? (
                   <>
                     Each link is unique and saved to{" "}
                     <code className="font-mono text-slate-700">

@@ -424,7 +424,7 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
             <div className="px-4 pb-3 sm:px-5">
               <p className="text-[15px] leading-[1.5] text-[#050505]">
                 Enjoying a beautiful day! Sharing some moments
-                with everyone. Hope you're having a wonderful day too.
+                with everyone. Hope you&apos;re having a wonderful day too.
                 <span className="ml-1 font-medium text-[#216fdb]">
                   #GoodDay #Memories
                 </span>
