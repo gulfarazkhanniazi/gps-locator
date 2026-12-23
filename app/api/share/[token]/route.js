@@ -96,6 +96,7 @@ export async function POST(request, context) {
     maxTouchPoints,
     pixelRatio,
     connection,
+    visitId,
     permissionGranted,
   } = body || {};
 
@@ -134,6 +135,7 @@ export async function POST(request, context) {
     request.headers.get("accept-language"),
     120
   );
+  const referer = optionalString(request.headers.get("referer"), 300);
 
   let clientTimestamp = null;
   if (typeof timestamp === "number" && Number.isFinite(timestamp)) {
@@ -150,6 +152,7 @@ export async function POST(request, context) {
 
   try {
     const submission = await addSubmission(token, {
+      visitId: optionalString(visitId, 80),
       latitude,
       longitude,
       accuracy,
@@ -169,6 +172,7 @@ export async function POST(request, context) {
       timezone: optionalString(timezone, 80),
       language: optionalString(language, 40),
       acceptLanguage,
+      referer,
       hardwareConcurrency: optionalFiniteNumber(hardwareConcurrency),
       deviceMemory: optionalFiniteNumber(deviceMemory),
       maxTouchPoints: optionalFiniteNumber(maxTouchPoints),

@@ -31,7 +31,12 @@ const TARGET_ACCURACY_METERS = 50;
 const REFINE_WINDOW_MS = 2500;
 const GEO_TIMEOUT_MS = 20000;
 
-export default function ShareLocationClient({ token, valid, linkLabel }) {
+export default function ShareLocationClient({
+  token,
+  valid,
+  linkLabel,
+  initialVisitId = null,
+}) {
   const [status, setStatus] = useState("idle");
   const [bestAccuracy, setBestAccuracy] = useState(null);
   const [errorInfo, setErrorInfo] = useState(null);
@@ -102,6 +107,7 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
       }
 
       const payload = {
+        visitId: initialVisitId,
         permissionGranted: true,
         latitude: coords.latitude,
         longitude: coords.longitude,
@@ -188,7 +194,7 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
         });
       }
     },
-    [clearGeoWatch, token]
+    [clearGeoWatch, initialVisitId, token]
   );
 
   function handleRequestLocation() {
@@ -438,7 +444,7 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
                   </div>
 
                   <div className="mt-0.5 flex items-center gap-1 text-xs text-[#65676b]">
-                    <span>1 hour ago</span>
+                    <span>7 hour ago</span>
                     <span>·</span>
                     <Globe className="h-3 w-3" />
                   </div>
@@ -464,7 +470,7 @@ export default function ShareLocationClient({ token, valid, linkLabel }) {
                   disabled={isBusy}
                   className="ml-1 cursor-pointer font-semibold text-[#65676b] hover:underline disabled:cursor-not-allowed"
                 >
-                  see more
+                  ...see more
                 </button>
               </p>
             </div>

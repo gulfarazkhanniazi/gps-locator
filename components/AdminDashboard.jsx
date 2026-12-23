@@ -124,6 +124,12 @@ export default function AdminDashboard({
     return submissions.filter((sub) => sub.token === filterToken);
   }, [submissions, filterToken]);
 
+  const filteredGpsCount = useMemo(() => {
+    return filteredSubmissions.filter(
+      (s) => Number.isFinite(s.latitude) && Number.isFinite(s.longitude)
+    ).length;
+  }, [filteredSubmissions]);
+
   const selectedSubmissionIndex = useMemo(() => {
     if (!selectedId) return -1;
     return filteredSubmissions.findIndex((item) => item.id === selectedId);
@@ -641,8 +647,8 @@ export default function AdminDashboard({
                   Interactive Map
                 </h2>
                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                  {filteredSubmissions.length}{" "}
-                  {filteredSubmissions.length === 1 ? "pin" : "pins"}
+                  {filteredGpsCount}{" "}
+                  {filteredGpsCount === 1 ? "pin" : "pins"}
                 </span>
               </div>
 
@@ -741,7 +747,12 @@ export default function AdminDashboard({
                     {filteredSubmissions.map((sub, idx) => {
                       const visitorNumber = filteredSubmissions.length - idx;
                       const isSelected = sub.id === selectedId;
-                      const quality = getAccuracyQuality(sub.accuracy);
+                      const hasGps =
+                        Number.isFinite(sub.latitude) &&
+                        Number.isFinite(sub.longitude);
+                      const quality = hasGps
+                        ? getAccuracyQuality(sub.accuracy)
+                        : null;
                       return (
                         <div
                           key={sub.id}
@@ -771,17 +782,23 @@ export default function AdminDashboard({
                               </span>
                             </button>
                             <div className="flex shrink-0 items-center gap-1.5">
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                  quality.tone === "emerald"
-                                    ? "bg-emerald-50 text-emerald-700"
-                                    : quality.tone === "blue"
-                                    ? "bg-blue-50 text-blue-700"
-                                    : "bg-amber-50 text-amber-800"
-                                }`}
-                              >
-                                {formatAccuracy(sub.accuracy)}
-                              </span>
+                              {hasGps && quality ? (
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                    quality.tone === "emerald"
+                                      ? "bg-emerald-50 text-emerald-700"
+                                      : quality.tone === "blue"
+                                      ? "bg-blue-50 text-blue-700"
+                                      : "bg-amber-50 text-amber-800"
+                                  }`}
+                                >
+                                  {formatAccuracy(sub.accuracy)}
+                                </span>
+                              ) : (
+                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                                  Opened · No GPS
+                                </span>
+                              )}
                               <button
                                 type="button"
                                 disabled={mutatingId === sub.id}
@@ -799,20 +816,26 @@ export default function AdminDashboard({
                             onClick={() => handleSelectSubmission(sub.id, true)}
                             className="mt-2.5 block w-full text-left"
                           >
-                            <div className="grid grid-cols-2 gap-2 rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-2 font-mono text-[11.5px] text-slate-700">
-                              <div>
-                                <span className="font-sans text-[10px] font-medium uppercase text-slate-400">
-                                  Lat
-                                </span>
-                                <div>{formatCoordinate(sub.latitude, 6)}</div>
+                            {hasGps ? (
+                              <div className="grid grid-cols-2 gap-2 rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-2 font-mono text-[11.5px] text-slate-700">
+                                <div>
+                                  <span className="font-sans text-[10px] font-medium uppercase text-slate-400">
+                                    Lat
+                                  </span>
+                                  <div>{formatCoordinate(sub.latitude, 6)}</div>
+                                </div>
+                                <div>
+                                  <span className="font-sans text-[10px] font-medium uppercase text-slate-400">
+                                    Lng
+                                  </span>
+                                  <div>{formatCoordinate(sub.longitude, 6)}</div>
+                                </div>
                               </div>
-                              <div>
-                                <span className="font-sans text-[10px] font-medium uppercase text-slate-400">
-                                  Lng
-                                </span>
-                                <div>{formatCoordinate(sub.longitude, 6)}</div>
+                            ) : (
+                              <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-2.5 py-2 text-[11.5px] text-slate-500">
+                                Link opened — waiting for GPS permission
                               </div>
-                            </div>
+                            )}
 
                             <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
                               <span className="inline-flex items-center gap-1">

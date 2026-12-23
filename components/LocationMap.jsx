@@ -144,13 +144,15 @@ export default function LocationMap({
       accuracyCircleRef.current = null;
     }
 
-    const total = submissions.length;
+    const gpsSubmissions = submissions.filter(
+      (s) => Number.isFinite(s.latitude) && Number.isFinite(s.longitude)
+    );
+    const total = gpsSubmissions.length;
     const latLngs = [];
 
-    submissions.forEach((submission, idx) => {
+    gpsSubmissions.forEach((submission, idx) => {
       const lat = submission.latitude;
       const lng = submission.longitude;
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
 
       const latLng = [lat, lng];
       latLngs.push(latLng);
@@ -213,7 +215,13 @@ export default function LocationMap({
     if (!map || !selectedId) return;
 
     const submission = submissions.find((item) => item.id === selectedId);
-    if (!submission) return;
+    if (
+      !submission ||
+      !Number.isFinite(submission.latitude) ||
+      !Number.isFinite(submission.longitude)
+    ) {
+      return;
+    }
 
     const currentZoom = map.getZoom();
     const targetZoom = Math.max(currentZoom, 17);
@@ -246,11 +254,15 @@ export default function LocationMap({
     }
   }
 
+  const gpsCount = submissions.filter(
+    (s) => Number.isFinite(s.latitude) && Number.isFinite(s.longitude)
+  ).length;
+
   return (
     <div className="relative h-[420px] sm:h-[480px] lg:h-[540px] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
       <div ref={containerRef} className="h-full w-full" />
 
-      {submissions.length > 0 && (
+      {gpsCount > 0 && (
         <button
           type="button"
           onClick={handleFitAll}
@@ -262,7 +274,7 @@ export default function LocationMap({
         </button>
       )}
 
-      {submissions.length === 0 && (
+      {gpsCount === 0 && (
         <div className="pointer-events-none absolute inset-0 z-[400] flex items-center justify-center bg-slate-900/10 p-4 backdrop-blur-[1px]">
           <div className="max-w-xs rounded-2xl border border-slate-200 bg-white/95 p-5 text-center shadow-lg">
             <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-teal-50 text-teal-700">
